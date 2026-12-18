@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <dashboard-extension id="com.secc.christmaslive" extension-version="1.0.0">
+    <default-locale>en_US</default-locale>
+    <name resource-id="name"/>
+    <description>Live Christmas service attendance for Southeast Christian Church.</description>
+    <author name="Andrew George"
+            email="AGeorge@SECC.ORG"
+            organization="Southeast Christian Church"
+            website="https://andrew-c-george.github.io/christmas-live/"/>
+    <min-api-version>1.4</min-api-version>
+    <source-location>
+      <url>https://andrew-c-george.github.io/christmas-live/index.html</url>
+    </source-location>
+    <icon>iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPUlEQVR42mNgGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkYBAAAp+AABL6BGTwAAAABJRU5ErkJggg==</icon>
+  </dashboard-extension>
+  <resources>
+    <resource id="name">
+      <text locale="en_US">Christmas Services, Live</text>
+    </resource>
+  </resources>
+</manifest>
