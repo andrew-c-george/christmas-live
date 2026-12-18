@@ -261,7 +261,9 @@ td.unreported{color:var(--mid-gray);font-style:normal}
 
   /* Turn a worksheet into array-of-objects keyed by column name. */
   function rowsFrom(table) {
-    var cols = table.columns.map(function (c) { return c.fieldName; });
+    var cols = table.columns.map(function (c) {
+      return c.fieldName.replace(/^(SUM|MAX|MIN|AVG|CNT|ATTR)\((.+)\)$/, '$2');
+    });
     return table.data.map(function (r) {
       var o = {};
       for (var i = 0; i < cols.length; i++) {
@@ -273,14 +275,6 @@ td.unreported{color:var(--mid-gray);font-style:normal}
   }
 
   function readSheet(ws) {
-    if (typeof ws.getSummaryDataReaderAsync === 'function') {
-      return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true })
-        .then(function (reader) {
-          return reader.getAllPagesAsync().then(function (table) {
-            return reader.releaseAsync().then(function () { return rowsFrom(table); });
-          });
-        });
-    }
     return ws.getSummaryDataAsync({ ignoreSelection: true }).then(rowsFrom);
   }
 
