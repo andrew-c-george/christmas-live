@@ -200,7 +200,7 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     <section class="sect">
       <div class="head">
         <h2 class="ser">Every service</h2>
-        <p>Reported attendance per service time</p>
+        <p id="svcSub">Reported attendance per service time</p>
       </div>
       <div class="services" id="services"></div>
     </section>
@@ -250,6 +250,13 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     msg.textContent = text;
   }
 
+  /* Tableau splits a camelCase field name into a spaced caption the first
+     time a sheet is built, and the caption is what comes back as the column
+     name. Read either spelling. */
+  function field(r, name) {
+    if (r[name] !== undefined) return r[name];
+    return r[name.replace(/([a-z0-9])([A-Z])/g, '$1 $2')];
+  }
   function n(v) {
     var x = parseFloat(v);
     return isNaN(x) ? 0 : x;
@@ -348,7 +355,8 @@ td.unreported{color:var(--mid-gray);font-style:normal}
         day: r.ServiceDayAbbrev,
         time: r.ServiceTime,
         ct: n(r.IsCentralTime) === 1,
-        point: pointOf(r.ServiceDate, r.ServiceTime, r.IsCentralTime, r.SeasonYear)
+        point: pointOf(r.ServiceDate, r.ServiceTime, r.IsCentralTime, r.SeasonYear),
+        sched: n(field(r, 'ExpectedCampuses'))
       });
     });
     slots.sort(function (a, b) {
@@ -404,7 +412,12 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     slots.forEach(function (s) {
       var d = bySlot[s.key];
       s.repCount = d ? Object.keys(d.camps).length : 0;
-      s.expCount = (s.point !== null && priCountAt[s.point]) ? priCountAt[s.point] : 0;
+      /* How many campuses owe a number for this service. The schedule view
+         knows, once ExpectedCampuses is on it: campuses change year to year,
+         so last year's count is only the fallback for a service time the
+         schedule cannot answer for. */
+      s.expCount = s.sched
+                || ((s.point !== null && priCountAt[s.point]) ? priCountAt[s.point] : 0);
       s.state = s.repCount === 0 ? 'todo'
               : (s.expCount && s.repCount < s.expCount) ? 'prog' : 'done';
       if (s.state === 'prog') progSlots++;
@@ -459,16 +472,22 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     document.getElementById('figDelta').textContent =
       dp === null ? 'No comparison' :
       (dp >= 0 ? 'Up ' : 'Down ') + Math.abs(dp).toFixed(1) + ' percent';
-    var through = '';
+    var through = 'Nothing reported yet';
     for (var q = slots.length - 1; q >= 0 && cutoff !== null; q--) {
       if (slots[q].point === cutoff) {
-        through = 'Through the ' + slots[q].day + ' ' + slots[q].time
-                + (slots[q].ct ? ' CT' : '') + ' service. ';
+        through = (priSeason ? priSeason + ' through ' : 'Through ')
+                + monthDay(slots[q].date) + ', ' + slots[q].time
+                + (slots[q].ct ? ' CT' : '');
         break;
       }
     }
-    document.getElementById('figLyNote').textContent =
-      through + (priSeason ? priSeason + ' finished at ' + fmt(priTotal) + '.' : '');
+    document.getElementById('figLyNote').textContent = through;
+
+    /* The whole prior season sat on the same card as the matched figure and
+       got read as the headline. It belongs next to the services, not here. */
+    document.getElementById('svcSub').textContent =
+      'Reported attendance per service time'
+      + (priSeason ? '  \u00b7  ' + priSeason + ' finished at ' + fmt(priTotal) : '');
 
     document.getElementById('figKids').textContent = fmt(kidsNow);
     var kp = pct(kidsNow, lyKidsSamePoint);
@@ -702,6 +721,10 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d));
     if (!m) return null;
     return new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+  function monthDay(d) {
+    var dt = parseDate(d);
+    return dt ? dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
   }
   function longDate(d) {
     var dt = parseDate(d);
