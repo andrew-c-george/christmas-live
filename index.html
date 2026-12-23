@@ -533,14 +533,12 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     document.getElementById('figTotal').textContent = fmt(totalNow);
     var remaining = slots.length - reportedSlots;
     var sub;
+    /* progSlots still gates the all-in line: a service part way in is not a
+       finished night, even when every service has a number against it. */
     if (remaining === 0 && progSlots === 0) {
       sub = 'All ' + slots.length + ' services in.';
     } else {
-      /* A service that is part in counts as reported and as still filling
-         in, so say it once rather than as two tallies that do not add up. */
-      sub = reportedSlots + ' of ' + slots.length + ' services in';
-      if (progSlots > 0) sub += ', ' + progSlots + ' still filling in';
-      sub += '.';
+      sub = reportedSlots + ' of ' + slots.length + ' services reported.';
       if (remaining > 0) sub += ' ' + remaining + ' still to be entered.';
     }
     document.getElementById('figTotalSub').textContent = sub;
