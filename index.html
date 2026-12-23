@@ -260,11 +260,18 @@ td.unreported{color:var(--mid-gray);font-style:normal}
   }
 
   /* Turn a worksheet into array-of-objects keyed by column name. */
+  function bareName(s) {
+    return String(s).replace(/^(SUM|MAX|MIN|AVG|CNT|ATTR)\((.+)\)$/, '$2');
+  }
+
+  /* Tableau hands a worksheet over in one of two shapes. Individual measure
+     pills give a wide table, one column per measure, named SUM(Thing).
+     Measure Values on Text gives a long one: a row per measure, with Measure
+     Names and Measure Values columns. Normalise both to one object per
+     source row, keyed by bare field name. */
   function rowsFrom(table) {
-    var cols = table.columns.map(function (c) {
-      return c.fieldName.replace(/^(SUM|MAX|MIN|AVG|CNT|ATTR)\((.+)\)$/, '$2');
-    });
-    return table.data.map(function (r) {
+    var cols = table.columns.map(function (c) { return bareName(c.fieldName); });
+    var rows = table.data.map(function (r) {
       var o = {};
       for (var i = 0; i < cols.length; i++) {
         o[cols[i]] = r[i].value;
@@ -272,6 +279,33 @@ td.unreported{color:var(--mid-gray);font-style:normal}
       }
       return o;
     });
+
+    var mn = cols.indexOf('Measure Names');
+    var mv = cols.indexOf('Measure Values');
+    if (mn < 0 || mv < 0) return rows;
+
+    var dims = [];
+    for (var j = 0; j < cols.length; j++) {
+      if (j !== mn && j !== mv) dims.push(cols[j]);
+    }
+    var seen = {}, out = [];
+    rows.forEach(function (r) {
+      var key = dims.map(function (d) { return String(r[d]); }).join('\u0001');
+      var o = seen[key];
+      if (!o) {
+        o = seen[key] = {};
+        dims.forEach(function (d) { o[d] = r[d]; o[d + '__f'] = r[d + '__f']; });
+        out.push(o);
+      }
+      /* Measure Names arrives as [federated.x].[sum:AdultInPerson:qk]; the
+         formatted value is SUM(AdultInPerson). Either way we want the field. */
+      var raw = String(r['Measure Names'] || '');
+      var m = /\[[a-z]+:([A-Za-z0-9_ ]+):[a-z]+\]/i.exec(raw);
+      var name = m ? m[1] : bareName(r['Measure Names__f'] || raw);
+      o[name] = r['Measure Values'];
+      o[name + '__f'] = r['Measure Values__f'];
+    });
+    return out;
   }
 
   function readSheet(ws) {
