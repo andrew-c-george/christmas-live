@@ -80,6 +80,8 @@ header{background:var(--charcoal);
   background:var(--white)}
 .svc.live{background:var(--charcoal);border-color:var(--charcoal)}
 .svc.todo{background:#FBFAF8}
+.svc.prog{box-shadow:inset 0 0 0 1px var(--charcoal);border-color:var(--charcoal)}
+.svc.prog .s{color:var(--black);font-weight:500}
 .svc .d{margin:0;font:500 10px var(--font-sans);letter-spacing:.15em;
   text-transform:uppercase;color:var(--dark-gray)}
 .svc .t{margin:5px 0 0;font-size:14px;font-weight:500;color:var(--black)}
@@ -113,10 +115,16 @@ td.unreported{color:var(--mid-gray);font-style:normal}
 .room-top{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3)}
 .room-name{font-size:13px;color:var(--black)}
 .room-pct{font-size:13px;font-weight:500;color:var(--black)}
-.track{position:relative;height:8px;border-radius:100px;background:var(--hairline);
-  margin-top:6px;overflow:hidden}
+.track{position:relative;height:8px;margin:10px 0 7px}
+.bar{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:100px;
+  background:var(--hairline);overflow:hidden}
 .fill{position:absolute;left:0;top:0;bottom:0;border-radius:100px}
-.tick{position:absolute;top:0;bottom:0;width:1px;background:var(--page-bg)}
+.tick{position:absolute;top:-5px;bottom:-5px;width:1px}
+.tick::before,.tick::after{content:'';position:absolute;left:0;width:1px;
+  height:4px;background:var(--mid-gray)}
+.tick::before{top:0}
+.tick::after{bottom:0}
+.tick.full::before,.tick.full::after{height:5px;background:var(--dark-gray)}
 .legend{margin:var(--s4) 0 0;padding-top:14px;border-top:1px solid var(--hairline);
   font-size:11px;line-height:1.6;color:var(--dark-gray)}
 
@@ -218,7 +226,7 @@ td.unreported{color:var(--mid-gray);font-style:normal}
         </div>
         <p class="note" id="roomsSub">&nbsp;</p>
         <div class="rooms" id="rooms"></div>
-        <p class="legend">Hairlines mark 80 percent and full. Dark bars are at or past 80 percent. Worship centre seats only.</p>
+        <p class="legend">The marks above and below each bar are 80 percent and full. Dark bars are at or past 80 percent. Worship centre seats only.</p>
       </div>
     </section>
   </div>
@@ -339,7 +347,8 @@ td.unreported{color:var(--mid-gray);font-style:normal}
         date: r.ServiceDate,
         day: r.ServiceDayAbbrev,
         time: r.ServiceTime,
-        ct: n(r.IsCentralTime) === 1
+        ct: n(r.IsCentralTime) === 1,
+        point: pointOf(r.ServiceDate, r.ServiceTime, r.IsCentralTime, r.SeasonYear)
       });
     });
     slots.sort(function (a, b) {
@@ -351,36 +360,59 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     var bySlot = {};
     cur.forEach(function (r) {
       var key = r.ServiceDate + '|' + r.ServiceTime;
-      if (!bySlot[key]) bySlot[key] = { adult: 0, kids: 0, reported: false };
+      if (!bySlot[key]) bySlot[key] = { adult: 0, kids: 0, reported: false, camps: {} };
       bySlot[key].adult += n(r.AdultInPerson);
       bySlot[key].kids += n(r.KidsCheckedIn);
-      if (n(r.ReportedAdult) === 1) bySlot[key].reported = true;
+      if (n(r.ReportedAdult) === 1) {
+        bySlot[key].reported = true;
+        bySlot[key].camps[r.CampusName] = true;
+      }
     });
 
     /* prior season, ordered, for the same-point comparison */
     var priSlots = {};
     pri.forEach(function (r) {
-      var key = r.ServiceDate + '|' + r.ServiceTime;
+      /* Last year ran a 2:30 service in both zones, so the Central one has to
+         key apart from the Eastern one or the two fold into one slot an hour
+         wide and the campus count doubles. */
+      var key = r.ServiceDate + '|' + r.ServiceTime + '|' + n(r.IsCentralTime);
       if (!priSlots[key]) {
-        priSlots[key] = { date: r.ServiceDate, time: r.ServiceTime, adult: 0, kids: 0 };
+        priSlots[key] = {
+          date: r.ServiceDate, time: r.ServiceTime, adult: 0, kids: 0, camps: {},
+          point: pointOf(r.ServiceDate, r.ServiceTime, r.IsCentralTime, r.SeasonYear)
+        };
       }
       priSlots[key].adult += n(r.AdultInPerson);
       priSlots[key].kids += n(r.KidsCheckedIn);
+      if (n(r.AdultInPerson) > 0) priSlots[key].camps[r.CampusName] = true;
     });
     var priOrdered = Object.keys(priSlots).map(function (k) { return priSlots[k]; });
-    priOrdered.sort(function (a, b) {
-      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-      return sortTime(a.time) - sortTime(b.time);
+    priOrdered.sort(function (a, b) { return (a.point || 0) - (b.point || 0); });
+
+    /* How many campuses held each prior-year service, keyed by where it sat
+       in that season. A current slot reads its own count from here, which is
+       the only evidence we have of how many campuses owe a number: neither
+       feed says which campuses hold which service time. */
+    var priCountAt = {};
+    priOrdered.forEach(function (s) {
+      if (s.point !== null) priCountAt[s.point] = Object.keys(s.camps).length;
     });
 
     /* totals */
-    var totalNow = 0, kidsNow = 0, reportedSlots = 0, liveKey = null;
+    var totalNow = 0, kidsNow = 0, reportedSlots = 0, progSlots = 0,
+        liveKey = null, cutoff = null;
     slots.forEach(function (s) {
       var d = bySlot[s.key];
+      s.repCount = d ? Object.keys(d.camps).length : 0;
+      s.expCount = (s.point !== null && priCountAt[s.point]) ? priCountAt[s.point] : 0;
+      s.state = s.repCount === 0 ? 'todo'
+              : (s.expCount && s.repCount < s.expCount) ? 'prog' : 'done';
+      if (s.state === 'prog') progSlots++;
       if (d && d.reported) {
         totalNow += d.adult;
         kidsNow += d.kids;
         reportedSlots++;
+        if (s.point !== null && (cutoff === null || s.point > cutoff)) cutoff = s.point;
       }
     });
     /* the live service is the first expected slot with no adult report but
@@ -391,11 +423,17 @@ td.unreported{color:var(--mid-gray);font-style:normal}
       if (d && !d.reported && d.kids > 0) { liveKey = slots[i].key; break; }
     }
 
+    /* Last year at the same point: every prior-year service at or before the
+       latest one reported tonight, matched on how many days it sat from its
+       own Christmas Eve and its Eastern start time. Taking services off the
+       front of the list instead, as this did, compares tonight against last
+       year's Christmas Eve the moment the two schedules differ in length. */
     var lySamePoint = 0, lyKidsSamePoint = 0;
-    for (var j = 0; j < reportedSlots && j < priOrdered.length; j++) {
-      lySamePoint += priOrdered[j].adult;
-      lyKidsSamePoint += priOrdered[j].kids;
-    }
+    priOrdered.forEach(function (s) {
+      if (cutoff === null || s.point === null || s.point > cutoff) return;
+      lySamePoint += s.adult;
+      lyKidsSamePoint += s.kids;
+    });
     var priTotal = priOrdered.reduce(function (a, s) { return a + s.adult; }, 0);
     var priSeason = pri.length ? pri[0].SeasonYear : '';
     var curSeason = cur.length ? cur[0].SeasonYear
@@ -404,17 +442,33 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     /* ---- headline ---- */
     document.getElementById('figTotal').textContent = fmt(totalNow);
     var remaining = slots.length - reportedSlots;
-    document.getElementById('figTotalSub').textContent =
-      reportedSlots + ' of ' + slots.length + ' services reported. ' +
-      (remaining > 0 ? remaining + ' still to come.' : 'All services in.');
+    var sub;
+    if (remaining === 0 && progSlots === 0) {
+      sub = 'All ' + slots.length + ' services in.';
+    } else {
+      sub = reportedSlots + ' of ' + slots.length + ' services reported.';
+      if (progSlots > 0) {
+        sub += ' ' + progSlots + (progSlots === 1 ? ' is' : ' are') + ' still coming in.';
+      }
+      if (remaining > 0) sub += ' ' + remaining + ' still to be entered.';
+    }
+    document.getElementById('figTotalSub').textContent = sub;
 
     document.getElementById('figLy').textContent = fmt(lySamePoint);
     var dp = pct(totalNow, lySamePoint);
     document.getElementById('figDelta').textContent =
       dp === null ? 'No comparison' :
       (dp >= 0 ? 'Up ' : 'Down ') + Math.abs(dp).toFixed(1) + ' percent';
+    var through = '';
+    for (var q = slots.length - 1; q >= 0 && cutoff !== null; q--) {
+      if (slots[q].point === cutoff) {
+        through = 'Through the ' + slots[q].day + ' ' + slots[q].time
+                + (slots[q].ct ? ' CT' : '') + ' service. ';
+        break;
+      }
+    }
     document.getElementById('figLyNote').textContent =
-      priSeason ? priSeason + ' finished at ' + fmt(priTotal) : '';
+      through + (priSeason ? priSeason + ' finished at ' + fmt(priTotal) + '.' : '');
 
     document.getElementById('figKids').textContent = fmt(kidsNow);
     var kp = pct(kidsNow, lyKidsSamePoint);
@@ -448,6 +502,7 @@ td.unreported{color:var(--mid-gray);font-style:normal}
         curCampus[k].cap = n(r.WorshipSoftCap);
       }
     });
+    var priCampusSame = {};
     pri.forEach(function (r) {
       var k = r.CampusName;
       if (!priCampus[k]) priCampus[k] = { adult: 0, online: 0, cap: null };
@@ -457,6 +512,12 @@ td.unreported{color:var(--mid-gray);font-style:normal}
           && n(r.WorshipSoftCap) > 0) {
         priCampus[k].cap = n(r.WorshipSoftCap);
       }
+      /* The table's prior-year column has to stand on the same window as the
+         total above it, or a campus shows its whole season against tonight. */
+      var pt = pointOf(r.ServiceDate, r.ServiceTime, r.IsCentralTime, r.SeasonYear);
+      if (cutoff === null || pt === null || pt > cutoff) return;
+      if (!priCampusSame[k]) priCampusSame[k] = { adult: 0 };
+      priCampusSame[k].adult += n(r.AdultInPerson);
     });
 
     /* expected in-person campuses come from last year's in-person reporters */
@@ -487,8 +548,15 @@ td.unreported{color:var(--mid-gray);font-style:normal}
       var d = bySlot[s.key];
       var el = document.createElement('div');
       var state = 'todo', value = '\u2014', status = 'To come';
-      if (d && d.reported) { state = 'done'; value = fmt(d.adult); status = 'Final'; }
-      else if (s.key === liveKey) { state = 'live'; value = fmt(d ? d.kids : 0); status = 'Kids checking in'; }
+      if (s.state === 'done') {
+        state = 'done'; value = fmt(d.adult); status = 'Final';
+      } else if (s.state === 'prog') {
+        state = 'prog'; value = fmt(d.adult);
+        status = 'In progress'
+               + (s.expCount ? ' \u00b7 ' + s.repCount + '/' + s.expCount : '');
+      } else if (s.key === liveKey) {
+        state = 'live'; value = fmt(d ? d.kids : 0); status = 'Kids checking in';
+      }
       el.className = 'svc ' + state;
       el.innerHTML =
         '<p class="d"></p><p class="t"></p><p class="ser num v"></p><p class="s"></p>';
@@ -504,10 +572,8 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     tbody.innerHTML = '';
     document.getElementById('thLy').textContent = priSeason || 'Last year';
     document.getElementById('campusSub').textContent =
-      'Against the same point in ' + (priSeason || 'the prior season');
-
-    var totalLy = 0;
-    expected.forEach(function (k) { totalLy += (priCampus[k] ? priCampus[k].adult : 0); });
+      priSeason ? 'Against ' + priSeason + ' through the same point in the season'
+                : 'Against the prior season';
 
     var trTotal = document.createElement('tr');
     trTotal.className = 'total';
@@ -520,7 +586,7 @@ td.unreported{color:var(--mid-gray);font-style:normal}
 
     expected.map(function (k) {
       var c = curCampus[k] || { adult: 0, reported: false };
-      var p = priCampus[k] || { adult: 0 };
+      var p = priCampusSame[k] || { adult: 0 };
       return { name: k, now: c.adult, reported: c.reported, ly: p.adult };
     }).sort(function (a, b) {
       if (a.reported !== b.reported) return a.reported ? -1 : 1;
@@ -593,9 +659,9 @@ td.unreported{color:var(--mid-gray);font-style:normal}
         wrap.innerHTML =
           '<div class="room-top"><span class="room-name"></span>'
           + '<span class="room-pct num"></span></div>'
-          + '<div class="track"><div class="fill"></div>'
+          + '<div class="track"><div class="bar"><div class="fill"></div></div>'
           + '<div class="tick" style="left:72.7%"></div>'
-          + '<div class="tick" style="left:90.9%"></div></div>';
+          + '<div class="tick full" style="left:90.9%"></div></div>';
         wrap.querySelector('.room-name').textContent = r.name;
         wrap.querySelector('.room-name').style.fontWeight = hot ? '600' : '400';
         wrap.querySelector('.room-pct').textContent = Math.round(p) + '%';
@@ -619,6 +685,17 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     var h = parseInt(m[1], 10) % 12;
     if (/PM/i.test(m[3])) h += 12;
     return h * 60 + parseInt(m[2], 10);
+  }
+  /* Where a service sits in its own season: whole days from that season's
+     Christmas Eve, then its start time in Eastern minutes, so a Central
+     service lines up with the Eastern clock the board is read on. Minutes
+     never reach 10000, so the two pack into one comparable number. */
+  function pointOf(dateStr, time, ct, seasonYear) {
+    var d = parseDate(dateStr);
+    var yr = parseInt(seasonYear, 10);
+    if (!d || !yr) return null;
+    var off = Math.round((d - new Date(yr, 11, 24)) / 86400000);
+    return off * 10000 + sortTime(time) + (n(ct) === 1 ? 60 : 0);
   }
   function parseDate(d) {
     if (!d) return null;
