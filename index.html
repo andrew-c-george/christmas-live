@@ -182,6 +182,8 @@ td.unreported{color:var(--mid-gray);font-style:normal}
         <p class="lbl">Attended so far</p>
         <p class="ser num big" id="figTotal">0</p>
         <p class="sub" id="figTotalSub">&nbsp;</p>
+        <p class="note">Adults in person, as each campus enters it. Children
+          are in their own figure and are never added in here.</p>
       </div>
       <div class="card">
         <p class="lbl">Same point last year</p>
@@ -562,7 +564,7 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     /* The whole prior season sat on the same card as the matched figure and
        got read as the headline. It belongs next to the services, not here. */
     document.getElementById('svcSub').textContent =
-      'Reported attendance per service time'
+      'Adult attendance per service time'
       + (priSeason ? '  \u00b7  ' + priSeason + ' finished at ' + fmt(priTotal) : '');
 
     document.getElementById('figKids').textContent = fmt(kidsNow);
@@ -683,8 +685,9 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     tbody.innerHTML = '';
     document.getElementById('thLy').textContent = priSeason || 'Last year';
     document.getElementById('campusSub').textContent =
-      priSeason ? 'Against ' + priSeason + ' through the same point in the season'
-                : 'Against the prior season';
+      'Adults in person, against '
+      + (priSeason ? priSeason + ' through the same point in the season'
+                   : 'the prior season');
 
     var trTotal = document.createElement('tr');
     trTotal.className = 'total';
