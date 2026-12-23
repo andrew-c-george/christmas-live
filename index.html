@@ -567,13 +567,28 @@ td.unreported{color:var(--mid-gray);font-style:normal}
       'Adult attendance per service time'
       + (priSeason ? '  \u00b7  ' + priSeason + ' finished at ' + fmt(priTotal) : '');
 
-    document.getElementById('figKids').textContent = fmt(kidsNow);
-    var kp = pct(kidsNow, lyKidsSamePoint);
-    document.getElementById('figKidsDelta').textContent =
-      kp === null ? 'No comparison' :
-      (kp >= 0 ? 'Up ' : 'Down ') + Math.abs(kp).toFixed(1) + ' percent';
-    document.getElementById('figKidsNote').textContent =
-      'Children checked in. Volunteers counted separately.';
+    /* Children come from the check-in analytics table, which Rock rebuilds
+       on a schedule rather than as people scan in, so tonight's check-ins are
+       not here while the services run. Printing 0 against last year reads as
+       a collapse in children's attendance rather than as data that has not
+       landed yet, so say which it is. */
+    if (kidsNow > 0) {
+      document.getElementById('figKids').textContent = fmt(kidsNow);
+      var kp = pct(kidsNow, lyKidsSamePoint);
+      document.getElementById('figKidsDelta').textContent =
+        kp === null ? 'No comparison' :
+        (kp >= 0 ? 'Up ' : 'Down ') + Math.abs(kp).toFixed(1) + ' percent';
+      document.getElementById('figKidsNote').textContent =
+        'Children checked in. Volunteers are counted separately and are not '
+        + 'in this figure.';
+    } else {
+      document.getElementById('figKids').textContent = '\u2014';
+      document.getElementById('figKidsDelta').textContent = 'Not in yet';
+      document.getElementById('figKidsNote').textContent =
+        'Children are checking in now, but the count reaches this board '
+        + 'overnight, so tonight\u2019s figure appears in the morning. '
+        + 'Volunteers are never part of it.';
+    }
 
     /* ---- masthead ---- */
     var lastDate = null;
