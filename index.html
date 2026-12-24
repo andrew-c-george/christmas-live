@@ -738,7 +738,12 @@ td.unreported{color:var(--mid-gray);font-style:normal}
     });
 
     /* ---- capacity for the service in progress, else the last reported ---- */
-    var capKey = liveKey;
+    /* The live slot is the service in progress, so its campuses have not
+       entered a number yet; pointing the card there empties it for the whole
+       service. Use it only once someone has reported, else fall back to the
+       last service that did. */
+    var capKey = (liveKey && bySlot[liveKey] && bySlot[liveKey].reported)
+               ? liveKey : null;
     if (!capKey) {
       for (var z = slots.length - 1; z >= 0; z--) {
         if (bySlot[slots[z].key] && bySlot[slots[z].key].reported) { capKey = slots[z].key; break; }
